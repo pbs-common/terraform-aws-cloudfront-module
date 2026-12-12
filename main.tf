@@ -222,5 +222,5 @@ resource "aws_cloudfront_distribution" "cdn" {
     }
   }
 
-  tags = local.tags
+  tags = merge(local.tags, { "pbs:waf-tier" = var.waf_tier })
 }

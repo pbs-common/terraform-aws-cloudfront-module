@@ -398,3 +398,13 @@ variable "primary_hosted_zone" {
     error_message = "A primary_hosted_zone is required to look up the wildcard ACM certificate. Pass acm_arn explicitly if DNS is managed elsewhere."
   }
 }
+
+variable "waf_tier" {
+  description = "WAF tier classification tag value, written to the pbs:waf-tier tag. One of protected or read-only. Applied after var.tags, so it cannot be overridden through them."
+  default     = "protected"
+  type        = string
+  validation {
+    condition     = contains(["protected", "read-only"], var.waf_tier)
+    error_message = "The waf_tier variable must be one of [protected, read-only]."
+  }
+}
