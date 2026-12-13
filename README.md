@@ -7,7 +7,7 @@
 Use this URL for the source of the module. See the usage examples below for more details.
 
 ```hcl
-github.com/pbs/terraform-aws-cloudfront-module?ref=6.0.3
+github.com/pbs/terraform-aws-cloudfront-module?ref=x.y.z
 ```
 
 ### Alternative Installation Methods
@@ -24,7 +24,7 @@ Integrate this module like so:
 
 ```hcl
 module "cloudfront" {
-  source = "github.com/pbs/terraform-aws-cloudfront-module?ref=6.0.3"
+  source = "github.com/pbs/terraform-aws-cloudfront-module?ref=x.y.z"
 
   # Required Parameters
   primary_hosted_zone = "example.com"
@@ -100,7 +100,7 @@ The records are alias `A` records by default. Set `dns_record_type = "CNAME"` to
 
 If this repo is added as a subtree, then the version of the module should be close to the version shown here:
 
-`6.0.3`
+`x.y.z`
 
 Note, however that subtrees can be altered as desired within repositories.
 
@@ -123,7 +123,7 @@ Below is automatically generated documentation on this Terraform module using [t
 
 | Name | Version |
 |------|---------|
-| <a name="provider_aws"></a> [aws](#provider\_aws) | 6.67.0 |
+| <a name="provider_aws"></a> [aws](#provider\_aws) | 6.74.0 |
 
 ## Modules
 
@@ -200,6 +200,7 @@ No modules.
 | <a name="input_tags"></a> [tags](#input\_tags) | Extra tags | `map(string)` | `{}` | no |
 | <a name="input_v2_logging"></a> [v2\_logging](#input\_v2\_logging) | (optional) enable v2 logging for the distribution | <pre>object({<br/>    s3_bucket_arn               = string<br/>    s3_prefix                   = optional(string, "cloudfront_access_logs")<br/>    suffix_path                 = optional(string, "/{accountid}/{distributionid}/{yyyy}/{MM}/{dd}/{HH}/")<br/>    output_format               = optional(string, "parquet")<br/>    enable_hive_compatible_path = optional(bool, true)<br/>    field_delimiter             = optional(string)<br/>    record_fields               = optional(list(string))<br/>  })</pre> | `null` | no |
 | <a name="input_viewer_protocol_policy"></a> [viewer\_protocol\_policy](#input\_viewer\_protocol\_policy) | (optional) viewer protocol policy | `string` | `"redirect-to-https"` | no |
+| <a name="input_waf_tier"></a> [waf\_tier](#input\_waf\_tier) | WAF tier classification tag value, written to the pbs:waf-tier tag. One of protected or read-only. Applied after var.tags, so it cannot be overridden through them. | `string` | `"protected"` | no |
 | <a name="input_web_acl_id"></a> [web\_acl\_id](#input\_web\_acl\_id) | (optional) unique identifier that specifies the AWS WAF web ACL | `string` | `null` | no |
 
 ## Outputs
