@@ -22,3 +22,13 @@ output "default_cache_policy_id" {
   description = "The default cache policy ID"
   value       = local.default_cache_policy_id
 }
+
+output "vpc_origins" {
+  description = "VPC origins created by this module, keyed by origin_id"
+  value = {
+    for k, v in aws_cloudfront_vpc_origin.vpc_origin : k => {
+      id  = v.id
+      arn = v.arn
+    }
+  }
+}

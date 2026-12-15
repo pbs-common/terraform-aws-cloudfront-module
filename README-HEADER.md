@@ -18,7 +18,7 @@ More information can be found on these install methods and more in [the document
 
 This module creates a CloudFront distribution.
 
-If configured to integrate with an S3 bucket (`s3_origin_config` set on an origin), the module's origin access control will be attached to that origin.
+If configured to integrate with an S3 bucket (`s3_origin_config` set on an origin), the module's origin access control will be attached to that origin. Origins with `vpc_origin_config` are served from a private ALB, NLB or EC2 instance through a VPC origin the module creates (see [VPC origins](#vpc-origins)).
 
 Integrate this module like so:
 
@@ -69,6 +69,36 @@ default_origin_id = "failover-group"
 ```
 
 Both members must be `origin_id`s of origins declared in `origins`, in priority order, and a group takes exactly two. See [the origin-group example](/examples/origin-group).
+
+### VPC origins
+
+A VPC origin lets CloudFront reach an ALB, NLB or EC2 instance in a private subnet, with no public endpoint. Set `vpc_origin_config` on an origin in place of `custom_origin_config`. It takes the same port, protocol and timeout settings, plus the `arn` of the resource. The module creates the VPC origin and points the distribution's origin at it. `domain_name` stays the resource's DNS name, as for a custom origin.
+
+```hcl
+origins = [{
+  domain_name = module.service.domain_name
+  origin_id   = "service"
+  vpc_origin_config = {
+    arn                    = module.service.lb_arn
+    origin_protocol_policy = "https-only"
+    origin_read_timeout    = 30
+  }
+}]
+```
+
+The module keys the VPC origins it creates by `origin_id`. Set `origin_id` to a fixed string whenever `domain_name` comes from a resource created in the same apply. The VPC origin's name defaults to `<name>-<origin_id>` with punctuation replaced by dashes, and `vpc_origin_config.name` overrides it. Created VPC origins are returned in the `vpc_origins` output.
+
+To use a VPC origin that already exists, pass its `vpc_origin_id` instead of `arn`. The port, protocol and SSL settings then belong to that VPC origin and are ignored here. `vpc_origin_id` must be known at plan time.
+
+Things the module does not handle for you:
+
+- The VPC needs an internet gateway, even though CloudFront traffic doesn't route through it.
+- The resource's security group must allow inbound traffic from CloudFront, either through the `com.amazonaws.global.cloudfront.origin-facing` managed prefix list or through the `CloudFront-VPCOrigins-Service-SG` security group that CloudFront creates in the VPC with the first VPC origin.
+- An NLB must have a security group attached. Gateway Load Balancers are not supported.
+- Lambda@Edge origin request and origin response triggers do not run for VPC origins.
+- CloudFront will not update a VPC origin while a distribution uses it. Changing the endpoint settings of a VPC origin the module created may fail until the origin is removed from the distribution. Creating or updating a VPC origin can take up to 15 minutes.
+
+See [the VPC origin example](/examples/vpc).
 
 ### Legacy origin access identity
 
