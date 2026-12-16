@@ -7,7 +7,7 @@
 Use this URL for the source of the module. See the usage examples below for more details.
 
 ```hcl
-github.com/pbs/terraform-aws-cloudfront-module?ref=6.0.4
+github.com/pbs/terraform-aws-cloudfront-module?ref=x.y.z
 ```
 
 ### Alternative Installation Methods
@@ -18,13 +18,13 @@ More information can be found on these install methods and more in [the document
 
 This module creates a CloudFront distribution.
 
-If configured to integrate with an S3 bucket (`s3_origin_config` set on an origin), the module's origin access control will be attached to that origin.
+If configured to integrate with an S3 bucket (`s3_origin_config` set on an origin), the module's origin access control will be attached to that origin. Origins with `vpc_origin_config` are served from a private ALB, NLB or EC2 instance through a VPC origin the module creates (see [VPC origins](#vpc-origins)).
 
 Integrate this module like so:
 
 ```hcl
 module "cloudfront" {
-  source = "github.com/pbs/terraform-aws-cloudfront-module?ref=6.0.4"
+  source = "github.com/pbs/terraform-aws-cloudfront-module?ref=x.y.z"
 
   # Required Parameters
   primary_hosted_zone = "example.com"
@@ -70,6 +70,36 @@ default_origin_id = "failover-group"
 
 Both members must be `origin_id`s of origins declared in `origins`, in priority order, and a group takes exactly two. See [the origin-group example](/examples/origin-group).
 
+### VPC origins
+
+A VPC origin lets CloudFront reach an ALB, NLB or EC2 instance in a private subnet, with no public endpoint. Set `vpc_origin_config` on an origin in place of `custom_origin_config`. It takes the same port, protocol and timeout settings, plus the `arn` of the resource. The module creates the VPC origin and points the distribution's origin at it. `domain_name` stays the resource's DNS name, as for a custom origin.
+
+```hcl
+origins = [{
+  domain_name = module.service.domain_name
+  origin_id   = "service"
+  vpc_origin_config = {
+    arn                    = module.service.lb_arn
+    origin_protocol_policy = "https-only"
+    origin_read_timeout    = 30
+  }
+}]
+```
+
+The module keys the VPC origins it creates by `origin_id`. Set `origin_id` to a fixed string whenever `domain_name` comes from a resource created in the same apply. The VPC origin's name defaults to `<name>-<origin_id>` with punctuation replaced by dashes, and `vpc_origin_config.name` overrides it. Created VPC origins are returned in the `vpc_origins` output.
+
+To use a VPC origin that already exists, pass its `vpc_origin_id` instead of `arn`. The port, protocol and SSL settings then belong to that VPC origin and are ignored here. `vpc_origin_id` must be known at plan time.
+
+Things the module does not handle for you:
+
+- The VPC needs an internet gateway, even though CloudFront traffic doesn't route through it.
+- The resource's security group must allow inbound traffic from CloudFront, either through the `com.amazonaws.global.cloudfront.origin-facing` managed prefix list or through the `CloudFront-VPCOrigins-Service-SG` security group that CloudFront creates in the VPC with the first VPC origin.
+- An NLB must have a security group attached. Gateway Load Balancers are not supported.
+- Lambda@Edge origin request and origin response triggers do not run for VPC origins.
+- CloudFront will not update a VPC origin while a distribution uses it. Changing the endpoint settings of a VPC origin the module created may fail until the origin is removed from the distribution. Creating or updating a VPC origin can take up to 15 minutes.
+
+See [the VPC origin example](/examples/vpc).
+
 ### Legacy origin access identity
 
 S3 origins use the module's origin access control (OAC) by default. To keep an existing origin access identity (OAI) instead — for example on a distribution being imported whose bucket policy still trusts an OAI — set `origin_access_identity` on that origin to the OAI's path. The OAC is then not attached to that origin.
@@ -100,7 +130,7 @@ The records are alias `A` records by default. Set `dns_record_type = "CNAME"` to
 
 If this repo is added as a subtree, then the version of the module should be close to the version shown here:
 
-`6.0.4`
+`x.y.z`
 
 Note, however that subtrees can be altered as desired within repositories.
 
@@ -135,6 +165,7 @@ No modules.
 |------|------|
 | [aws_cloudfront_distribution.cdn](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudfront_distribution) | resource |
 | [aws_cloudfront_origin_access_control.oac](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudfront_origin_access_control) | resource |
+| [aws_cloudfront_vpc_origin.vpc_origin](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudfront_vpc_origin) | resource |
 | [aws_cloudwatch_log_delivery.log_delivery](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_log_delivery) | resource |
 | [aws_cloudwatch_log_delivery_destination.delivery_destination](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_log_delivery_destination) | resource |
 | [aws_cloudwatch_log_delivery_source.delivery_source](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_log_delivery_source) | resource |
@@ -152,7 +183,7 @@ No modules.
 |------|-------------|------|---------|:--------:|
 | <a name="input_environment"></a> [environment](#input\_environment) | Environment (sharedtools, dev, staging, qa, prod) | `string` | n/a | yes |
 | <a name="input_organization"></a> [organization](#input\_organization) | Organization using this module. Used to prefix tags so that they are easily identified as being from your organization | `string` | n/a | yes |
-| <a name="input_origins"></a> [origins](#input\_origins) | One or more origins for this distribution. | <pre>list(object({<br/>    domain_name         = string<br/>    connection_attempts = optional(number)<br/>    connection_timeout  = optional(number)<br/>    custom_headers = optional(list(object({<br/>      name  = string<br/>      value = string<br/>    })))<br/>    # Retained only to detect the removed `custom_header` attribute so it is not<br/>    # silently dropped during type conversion. See the validation block below.<br/>    custom_header = optional(object({<br/>      name  = string<br/>      value = string<br/>    }))<br/>    custom_origin_config = optional(object({<br/>      http_port                = optional(number)<br/>      https_port               = optional(number)<br/>      origin_keepalive_timeout = optional(number)<br/>      origin_protocol_policy   = optional(string)<br/>      origin_read_timeout      = optional(number)<br/>      origin_ssl_protocols     = optional(list(string))<br/>    }))<br/>    origin_path      = optional(string)<br/>    origin_id        = optional(string)<br/>    s3_origin_config = optional(string)<br/>    # Legacy Origin Access Identity path (origin-access-identity/cloudfront/<ID>).<br/>    # When set, used for this S3 origin instead of the module's Origin Access Control.<br/>    origin_access_identity = optional(string)<br/>    origin_shield = optional(object({<br/>      enabled              = optional(bool)<br/>      origin_shield_region = optional(string)<br/>    }))<br/>  }))</pre> | n/a | yes |
+| <a name="input_origins"></a> [origins](#input\_origins) | One or more origins for this distribution.<br/><br/>Set `vpc_origin_config` to serve from an ALB, NLB or EC2 instance in a private subnet. With `arn`, the module creates a VPC origin for that resource; its `http_port`, `https_port`, `origin_protocol_policy` and `origin_ssl_protocols` configure the VPC origin itself. With `vpc_origin_id`, an existing VPC origin is used and those settings are ignored (`owner_account_id` applies only to a VPC origin shared from another account). `domain_name` stays the resource's DNS name, as for a custom origin.<br/><br/>The module keys the VPC origins it creates by `origin_id`, so set `origin_id` when `domain_name` is not known until apply. `vpc_origin_id`, when used, must be known at plan time. | <pre>list(object({<br/>    domain_name         = string<br/>    connection_attempts = optional(number)<br/>    connection_timeout  = optional(number)<br/>    custom_headers = optional(list(object({<br/>      name  = string<br/>      value = string<br/>    })))<br/>    # Retained only to detect the removed `custom_header` attribute so it is not<br/>    # silently dropped during type conversion. See the validation block below.<br/>    custom_header = optional(object({<br/>      name  = string<br/>      value = string<br/>    }))<br/>    custom_origin_config = optional(object({<br/>      http_port                = optional(number)<br/>      https_port               = optional(number)<br/>      origin_keepalive_timeout = optional(number)<br/>      origin_protocol_policy   = optional(string)<br/>      origin_read_timeout      = optional(number)<br/>      origin_ssl_protocols     = optional(list(string))<br/>    }))<br/>    origin_path      = optional(string)<br/>    origin_id        = optional(string)<br/>    s3_origin_config = optional(string)<br/>    # Legacy Origin Access Identity path (origin-access-identity/cloudfront/<ID>).<br/>    # When set, used for this S3 origin instead of the module's Origin Access Control.<br/>    origin_access_identity = optional(string)<br/>    origin_shield = optional(object({<br/>      enabled              = optional(bool)<br/>      origin_shield_region = optional(string)<br/>    }))<br/>    vpc_origin_config = optional(object({<br/>      arn                      = optional(string)<br/>      vpc_origin_id            = optional(string)<br/>      owner_account_id         = optional(string)<br/>      name                     = optional(string)<br/>      http_port                = optional(number, 80)<br/>      https_port               = optional(number, 443)<br/>      origin_protocol_policy   = optional(string, "https-only")<br/>      origin_ssl_protocols     = optional(list(string), ["TLSv1.2"])<br/>      origin_keepalive_timeout = optional(number)<br/>      origin_read_timeout      = optional(number)<br/>    }))<br/>  }))</pre> | n/a | yes |
 | <a name="input_owner"></a> [owner](#input\_owner) | Tag used to group resources according to product | `string` | n/a | yes |
 | <a name="input_product"></a> [product](#input\_product) | Tag used to group resources according to product | `string` | n/a | yes |
 | <a name="input_repo"></a> [repo](#input\_repo) | Tag used to point to the repo using this module | `string` | n/a | yes |
@@ -212,3 +243,4 @@ No modules.
 | <a name="output_domain_name"></a> [domain\_name](#output\_domain\_name) | One domain name that will resolve to this cdn. Might not be a valid alias. |
 | <a name="output_id"></a> [id](#output\_id) | ID of the CloudFront distribution |
 | <a name="output_oac_id"></a> [oac\_id](#output\_oac\_id) | ID of the origin access control |
+| <a name="output_vpc_origins"></a> [vpc\_origins](#output\_vpc\_origins) | VPC origins created by this module, keyed by origin\_id |

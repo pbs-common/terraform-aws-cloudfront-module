@@ -16,6 +16,11 @@ locals {
 
   origin_access_control_id = aws_cloudfront_origin_access_control.oac.id
 
+  vpc_origins = {
+    for o in var.origins : coalesce(o.origin_id, o.domain_name) => o.vpc_origin_config
+    if o.vpc_origin_config != null && try(o.vpc_origin_config.vpc_origin_id, null) == null
+  }
+
   # Default cache behavior policies
   use_default_forwarded_values              = var.default_forwarded_values != null
   lookup_default_cache_policy_id            = var.default_cache_policy_id == null && !local.use_default_forwarded_values

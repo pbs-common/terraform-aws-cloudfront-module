@@ -38,6 +38,16 @@ resource "aws_cloudfront_distribution" "cdn" {
         }
       }
 
+      dynamic "vpc_origin_config" {
+        for_each = origin.value.vpc_origin_config != null ? [origin.value.vpc_origin_config] : []
+        content {
+          vpc_origin_id            = vpc_origin_config.value.vpc_origin_id != null ? vpc_origin_config.value.vpc_origin_id : aws_cloudfront_vpc_origin.vpc_origin[coalesce(origin.value.origin_id, origin.value.domain_name)].id
+          owner_account_id         = vpc_origin_config.value.owner_account_id
+          origin_keepalive_timeout = vpc_origin_config.value.origin_keepalive_timeout
+          origin_read_timeout      = vpc_origin_config.value.origin_read_timeout
+        }
+      }
+
       dynamic "origin_shield" {
         for_each = origin.value.origin_shield != null ? [origin.value.origin_shield] : []
         content {
